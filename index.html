@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Neural Fractal Boids · A3</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #f4f4f4;
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', Courier, monospace;
+      overflow-x: hidden;
+    }
+
+    /* ── Canvas wrapper ───────────────────────────────────────── */
+    #canvas-container {
+      flex-shrink: 0;
+      max-height: 100vh;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    #canvas-container::-webkit-scrollbar { width: 2px; }
+    #canvas-container::-webkit-scrollbar-track { background: #ececec; }
+    #canvas-container::-webkit-scrollbar-thumb { background: #c8c8c8; }
+
+    /* ── Control panel ────────────────────────────────────────── */
+    #panel {
+      width: 220px;
+      background: #f0f0f0;
+      border-left: 1px solid #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      padding: 26px 18px 30px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+
+    #panel::-webkit-scrollbar { width: 2px; }
+    #panel::-webkit-scrollbar-thumb { background: #d8d8d8; }
+
+    /* ── Typography ───────────────────────────────────────────── */
+    .panel-title {
+      font-size: 8px;
+      letter-spacing: 4px;
+      color: #888;
+      text-transform: uppercase;
+      margin-bottom: 22px;
+      line-height: 1.7;
+    }
+
+    .section-label {
+      font-size: 7px;
+      letter-spacing: 3px;
+      color: #aaa;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+
+    .divider {
+      height: 1px;
+      background: #e2e2e2;
+      margin: 18px 0;
+    }
+
+    /* ── Slider rows ──────────────────────────────────────────── */
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .slider-label {
+      font-size: 7.5px;
+      letter-spacing: 2px;
+      color: #888;
+      text-transform: uppercase;
+    }
+
+    .slider-value {
+      font-size: 8.5px;
+      color: #555;
+      letter-spacing: 0.5px;
+      min-width: 32px;
+      text-align: right;
+    }
+
+    /* ── Range input ──────────────────────────────────────────── */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(
+        to right,
+        #333 0%,
+        #333 var(--fill, 0%),
+        #d0d0d0 var(--fill, 0%),
+        #d0d0d0 100%
+      );
+      outline: none;
+      border-radius: 1px;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #222;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    input[type="range"]:hover::-webkit-slider-thumb {
+      background: #000;
+      transform: scale(1.3);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: none;
+      background: #222;
+      cursor: pointer;
+    }
+
+    /* ── Action buttons ───────────────────────────────────────── */
+    .action-btn {
+      background: transparent;
+      border: 1px solid #333;
+      color: #222;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 8px;
+      letter-spacing: 3px;
+      padding: 11px 10px;
+      cursor: pointer;
+      text-transform: uppercase;
+      width: 100%;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    #invert-btn { margin-top: 22px; }
+    #save-btn   { margin-top: 8px;  }
+
+    .action-btn:hover {
+      background: #222;
+      color: #f4f4f4;
+    }
+
+    .action-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* ── Info & hints ─────────────────────────────────────────── */
+    #gen-info {
+      font-size: 7.5px;
+      letter-spacing: 2px;
+      color: #888;
+      line-height: 1.9;
+      margin-top: auto;
+      padding-top: 18px;
+    }
+
+    .hints {
+      font-size: 7px;
+      letter-spacing: 2.5px;
+      color: #aaa;
+      line-height: 2.2;
+      text-transform: uppercase;
+      padding-top: 14px;
+      border-top: 1px solid #e2e2e2;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Canvas ──────────────────────────────────────────────────── -->
+<div id="canvas-container"></div>
+
+<!-- ── Control Panel ──────────────────────────────────────────── -->
+<div id="panel">
+
+  <div class="panel-title">Neural Boids<br>A3 · B / W</div>
+
+  <!-- FLOCKING  (NN-seeded on Enter) -->
+  <div class="section-label">— Flocking</div>
+  <div class="slider-group">
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Separation</span>
+        <span class="slider-value" id="vl-separation">—</span>
+      </div>
+      <input type="range" id="sl-separation">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Alignment</span>
+        <span class="slider-value" id="vl-alignment">—</span>
+      </div>
+      <input type="range" id="sl-alignment">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Cohesion</span>
+        <span class="slider-value" id="vl-cohesion">—</span>
+      </div>
+      <input type="range" id="sl-cohesion">
+    </div>
+
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- MOTION -->
+  <div class="section-label">— Motion</div>
+  <div class="slider-group">
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Boids</span>
+        <span class="slider-value" id="vl-boids">—</span>
+      </div>
+      <input type="range" id="sl-boids">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Speed</span>
+        <span class="slider-value" id="vl-speed">—</span>
+      </div>
+      <input type="range" id="sl-speed">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Perception</span>
+        <span class="slider-value" id="vl-perception">—</span>
+      </div>
+      <input type="range" id="sl-perception">
+    </div>
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Field Pull</span>
+        <span class="slider-value" id="vl-fieldPull">—</span>
+      </div>
+      <input type="range" id="sl-fieldPull">
+    </div>
+
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- RENDERING -->
+  <div class="section-label">— Rendering</div>
+  <div class="slider-group">
+
+    <div class="slider-row">
+      <div class="slider-header">
+        <span class="slider-label">Fade</span>
+        <span class="slider-value" id="vl-fade">—</span>
+      </div>
+      <input type="range" id="sl-fade">
+    </div>
+
+  </div>
+
+  <!-- ACTIONS -->
+  <button id="invert-btn" class="action-btn" onclick="invertBW()">Invert B / W</button>
+  <button id="save-btn"   class="action-btn" onclick="saveSVG()">Save SVG · A3</button>
+
+  <div id="gen-info">—</div>
+
+  <div class="hints">
+    Enter · Generate<br>
+    R · Rewire Network<br>
+    I · Invert B / W<br>
+    S · Save SVG
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.3/p5.min.js"></script>
+<script src="sketch.js"></script>
+
+</body>
+</html>
